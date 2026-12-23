@@ -4,7 +4,7 @@
 # Jamais d'écrasement : si ce nom est déjà pris (deuxième archive du jour),
 # barre-etat-claude-AAAA.MM.JJ-HHMM ; s'il l'est aussi, refus.
 # Contenu : barre-etat.jq, barre-etat.sh, releves.sh, install.sh,
-# uninstall.sh, README.md, tels qu'au dernier commit (refus s'ils ont changé depuis),
+# uninstall.sh, README.md, LICENSE, tels qu'au dernier commit (refus s'ils ont changé depuis),
 # après passage de tests.sh. tests.sh et archive.sh (outils de
 # développement) restent hors de l'archive.
 # Usage : ./archive.sh [dossier]
@@ -21,7 +21,7 @@ esac
 [ $# -le 1 ] || { echo "Usage : ./archive.sh [dossier]" >&2; exit 2; }
 racine=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 destination=${1:-$racine/dist}
-fichiers=(barre-etat.jq barre-etat.sh releves.sh install.sh uninstall.sh README.md)
+fichiers=(barre-etat.jq barre-etat.sh releves.sh install.sh uninstall.sh README.md LICENSE)
 
 # Vérifications d'abord : un refus ne laisse pas de dossier de destination
 # vide derrière lui.
@@ -71,7 +71,7 @@ trap 'rm -rf -- "$tmp"; [ "$fini" = 1 ] || rm -f -- ${crees[@]+"${crees[@]}"}' E
 mkdir -- "$tmp/$nom"
 for f in "${fichiers[@]}"; do cp -- "$racine/$f" "$tmp/$nom/"; done
 chmod 755 "$tmp/$nom/barre-etat.jq" "$tmp/$nom/barre-etat.sh" "$tmp/$nom/releves.sh" "$tmp/$nom/install.sh" "$tmp/$nom/uninstall.sh"
-chmod 644 "$tmp/$nom/README.md"
+chmod 644 "$tmp/$nom/README.md" "$tmp/$nom/LICENSE"
 
 # Création exclusive (noclobber) : un fichier apparu depuis le choix du nom
 # n'est pas écrasé.

@@ -184,6 +184,7 @@ arrière-plan toutes les 30 s.
 | `releves.sh` | relevés en arrière-plan : `rtk gain`, usage supplémentaire | oui |
 | `install.sh`, `uninstall.sh` | installation, désinstallation | oui |
 | `README.md` | ce fichier : documentation, état, historique et choix du projet (seul `.md` du dépôt) | oui |
+| `LICENSE` | licence MIT | oui |
 | `docs/` | captures d'écran de ce fichier | non |
 | `tests.sh` | recette, 129 cas : barre sur des entrées types, installeur, désinstalleur, lanceur et relevés dans un bac à sable (`HOME`, `CLAUDE_CONFIG_DIR`, `XDG_DATA_HOME` temporaires, faux `rtk` et faux `curl`) ; ni la vraie configuration ni le vrai jeton ne sont touchés, aucune requête réseau | non |
 | `archive.sh [dossier]` | archive distribuable `barre-etat-claude-AAAA.MM.JJ.tar.gz` et sa somme `.sha256`, dans `dist/` (ignoré par git) ou le dossier donné ; refus si un fichier archivé diffère du dernier commit ou si la recette échoue ; jamais d'écrasement (suffixe `-HHMM` pour une deuxième archive du jour) | non |
@@ -228,7 +229,7 @@ Revue totale du 2026-12-23, sur Claude Code 2.1.357 et jq 1.8.2 :
 | 2026-11-29 | revue totale sans défaut nouveau ; `README.md` et le journal des opérations (`HISTORIQUE.md`, 3 900 lignes) fusionnés dans ce seul fichier |
 | 2026-12-10 | segments extra (usage supplémentaire, lu par `extras.sh` sur l'endpoint d'usage, toutes les 3 minutes) et rtk (`rtk gain` à chaque passage) ajoutés directement dans la copie installée, hors du dépôt |
 | 2026-12-20 | revue totale : ces ajouts rapatriés dans le dépôt ; `releves.sh` remplace `extras.sh` et relève aussi rtk, en arrière-plan (passage de 47 à 11 ms) ; jeton filtré avant d'entrer dans la configuration de curl ; fichiers partagés écrits seulement à la place d'un fichier ordinaire ; installeur sans relevé, désinstalleur qui attend la fin d'un relevé en cours ; recette cloisonnée (`HOME`, faux `curl` et `rtk`), 128 cas |
-| 2026-12-23 | `releves.essai` avec un zéro en tête ne vide plus la barre ; recette de 129 cas, repassée sur jq 1.6 et 1.7 et sous `dash` ; publication sur GitHub |
+| 2026-12-23 | `releves.essai` avec un zéro en tête ne vide plus la barre ; recette de 129 cas, repassée sur jq 1.6 et 1.7 et sous `dash` ; publication sur GitHub, licence MIT |
 
 ## Choix écartés
 
@@ -293,3 +294,7 @@ Notés pour ne pas être rediscutés à chaque revue.
 - Retirer la suppression de `bilan-rtk.txt` et d'`extras.sh` : gardée pour
   une installation ancienne jamais mise à jour.
 - `tests.sh` et `archive.sh` dans l'archive : outils de développement.
+
+## Licence
+
+MIT, voir `LICENSE`.

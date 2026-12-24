@@ -1,2 +1,9 @@
 # Archives construites par archive.sh
 /dist/
+
+# Relevés que la barre écrit à côté d'elle quand on la lance d'ici, et leurs
+# copies temporaires (« * »). extras.json décrit l'usage du compte Claude.
+/quotas.json*
+/rtk.json*
+/extras.json*
+/releves.essai*

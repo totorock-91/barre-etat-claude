@@ -84,6 +84,10 @@ cd barre-etat-claude
 ./install.sh --rafraichissement 0    # seulement quand Claude Code change quelque chose
 ```
 
+Ou, sans git, avec l'archive de la dernière
+[release](https://github.com/totorock-91/barre-etat-claude/releases/latest) :
+l'extraire, puis `./install.sh` dans son dossier.
+
 L'installeur copie `barre-etat.jq`, son lanceur `barre-etat.sh` et
 `releves.sh` dans `~/.local/share/barre-etat-claude/`
 et règle le bloc `statusLine` de `~/.claude/settings.json` sans toucher au
@@ -207,7 +211,7 @@ Revue totale du 2026-12-23, sur Claude Code 2.1.357 et jq 1.8.2 :
 | shellcheck 0.12.0 | rien sur `barre-etat.sh` et `releves.sh` (aussi en `-s sh`) ni `archive.sh` ; `install.sh` et `uninstall.sh` : SC2016 voulus (programmes jq entre apostrophes) ; `tests.sh` : faux positifs (variables lues dans des `eval`, scripts écrits tels quels) |
 | coût d'un passage | 11 ms (47 ms pour la version du 2026-12-10, qui lançait `rtk gain` à chaque passage) |
 | défauts ouverts | aucun |
-| versions | une étiquette git par version, à sa date (`2026.12.23`) ; le dépôt commence à cette version |
+| versions | une étiquette git et une release GitHub par version, à sa date (`2026.12.23`) ; le dépôt commence à cette version |
 
 À vérifier à l'œil de temps en temps : 5h, 7j et extra comparés à
 `/usage`. Ne pas modifier la copie installée : changer le dépôt, puis

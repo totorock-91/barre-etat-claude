@@ -15,10 +15,10 @@ mon-projet | Opus 5.5 | high | fast | █░░░░░░░░░ 49k / 1M 5%
 | projet | dossier du projet ouvert dans Claude Code |
 | modèle, effort | modèle en cours ; niveau d'effort seul (`high`, `xhigh`…) s'il est réglable pour ce modèle |
 | fast | fast mode actif (`/fast`), en cyan ; absent sinon |
-| contexte | barre, tokens utilisés / taille de la fenêtre, pourcentage |
+| contexte | barre, tokens utilisés / taille de la fenêtre, pourcentage : les chiffres de `/context` (voir « Fenêtre de contexte ») |
 | cache | cache de prompt : `cache → 11:42` en vert tant qu'il est chaud (heure d'expiration) ; `cache froid, 338k à réécrire` en jaune une fois expiré (la prochaine requête réécrit ces tokens en cache) |
 | 5h, 7j | quotas de l'abonnement : barre, pourcentage, heure de remise à zéro ; mêmes valeurs dans toutes les sessions ouvertes (voir plus bas) |
-| extra | usage supplémentaire (extra usage) du compte : part consommée de la limite mensuelle, puis ce qu'il reste ; absent s'il est désactivé (voir « Relevés en arrière-plan ») |
+| extra | usage supplémentaire (extra usage) du compte : part consommée de la limite mensuelle, puis ce qu'il reste ; absent s'il est désactivé ou sans limite mensuelle (voir « Relevés en arrière-plan ») |
 | rtk | tokens retirés par [rtk](https://github.com/rtk-ai/rtk) des sorties de commandes, tous projets confondus, en vert, et leur part de ce que ces commandes auraient produit ; absent sans rtk |
 
 Pas de coût de la session (retiré le 2026-11-10).
@@ -64,10 +64,25 @@ chinois ou japonais, ou un emoji, en prend deux à l'écran (une ligne qui en
 contient peut encore être coupée) ; un `padding` dans le bloc `statusLine`
 de `settings.json` n'est pas déduit de la largeur.
 
+## Fenêtre de contexte
+
+Depuis Claude Code 2.1.336, le pourcentage du contexte se rapporte à la
+fenêtre d'auto-compactage et non à celle du modèle : 400k par défaut pour les
+modèles à 1M, sauf réglage par `/autocompact`. Avec 200k tokens, la barre
+affiche donc `200k / 400k 50%`, comme `/context`, et `200k / 1M 20%` après
+`/autocompact 1M`.
+
+Claude Code ne donne pas la taille de cette fenêtre à la barre, qui la déduit
+des tokens et du pourcentage. Elle est exacte dès 20k tokens pour les réglages
+courants (100k, 200k, 400k, 500k, 1M) ; pour une autre taille, c'est la plus
+ronde qui donne ce pourcentage. À 100 % d'une fenêtre plus petite que celle du
+modèle, elle n'est plus déductible : seuls les tokens s'affichent.
+
 ## Prérequis
 
 - Linux, Claude Code
-- `jq` 1.6 ou plus récent (paquet `jq` de la distribution)
+- `jq` 1.6 ou plus récent (paquet `jq` de la distribution) ; la 1.6 écrit en
+  anglais le jour de remise à zéro du quota 7j
 - facultatifs : `curl` et une connexion à Claude par abonnement (segment
   extra), [rtk](https://github.com/rtk-ai/rtk) (segment rtk) ; sans eux,
   leur segment n'apparaît pas
@@ -140,8 +155,8 @@ qui se termine plus tard peut rester affichée jusqu'à sa fin (jusqu'à
 ## Relevés en arrière-plan (extra, rtk)
 
 Deux segments viennent de relevés trop lents pour chaque passage de la
-barre : `rtk gain` prend environ 30 ms, et l'usage supplémentaire demande
-une requête réseau. Le lanceur lance `releves.sh` en arrière-plan, détaché,
+barre : `rtk gain` prend de 30 à 60 ms selon son historique, et l'usage
+supplémentaire demande une requête réseau. Le lanceur lance `releves.sh` en arrière-plan, détaché,
 quand l'un d'eux est dû (rtk toutes les 30 s, extra toutes les 3 minutes,
 pour toutes les sessions à la fois) et affiche les derniers relevés,
 `rtk.json` et `extras.json`, sans jamais les attendre. Un relevé qui échoue
@@ -176,7 +191,7 @@ qu'à l'heure de remise à zéro des quotas et à l'expiration du cache.
 `refreshInterval` (1 s par défaut ici) ajoute un passage régulier, utile
 pour suivre les quotas pendant le travail des sous-agents et pour qu'un
 terminal inactif reprenne les quotas des autres sessions. Chaque passage
-lance `sh` et jq (environ 11 ms) ; `releves.sh` s'y ajoute en
+lance `sh` et jq (environ 10 ms) ; `releves.sh` s'y ajoute en
 arrière-plan toutes les 30 s.
 
 ## Développement
@@ -190,11 +205,11 @@ arrière-plan toutes les 30 s.
 | `README.md` | ce fichier : documentation, état, historique et choix du projet (seul `.md` du dépôt) | oui |
 | `LICENSE` | licence MIT | oui |
 | `docs/` | captures d'écran de ce fichier | non |
-| `tests.sh` | recette, 129 cas : barre sur des entrées types, installeur, désinstalleur, lanceur et relevés dans un bac à sable (`HOME`, `CLAUDE_CONFIG_DIR`, `XDG_DATA_HOME` temporaires, faux `rtk` et faux `curl`) ; ni la vraie configuration ni le vrai jeton ne sont touchés, aucune requête réseau | non |
+| `tests.sh` | recette, 133 cas : barre sur des entrées types, installeur, désinstalleur, lanceur et relevés dans un bac à sable (`HOME`, `CLAUDE_CONFIG_DIR`, `XDG_DATA_HOME` temporaires, faux `rtk` et faux `curl`) ; ni la vraie configuration ni le vrai jeton ne sont touchés, aucune requête réseau | non |
 | `archive.sh [dossier]` | archive distribuable `barre-etat-claude-AAAA.MM.JJ.tar.gz` et sa somme `.sha256`, dans `dist/` (ignoré par git) ou le dossier donné ; refus si un fichier archivé diffère du dernier commit ou si la recette échoue ; jamais d'écrasement (suffixe `-HHMM` pour une deuxième archive du jour) | non |
 
 ```sh
-./tests.sh                                   # « 129 OK, 0 KO », code 0 (locale UTF-8 et gawk requis)
+./tests.sh                                   # « 133 OK, 0 KO », code 0 (locale UTF-8, gawk et outils GNU requis)
 PATH=/dossier/avec/un/autre/jq:$PATH ./tests.sh   # recette sur une autre version de jq
 ./archive.sh                                 # l'archive du jour, dans dist/
 git bundle create barre-etat-claude-depot.bundle --all   # dépôt complet, historique compris
@@ -202,20 +217,22 @@ git bundle create barre-etat-claude-depot.bundle --all   # dépôt complet, hist
 
 ## État du projet
 
-Revue totale du 2026-12-23, sur Claude Code 2.1.357 et jq 1.8.2 :
+Revue totale du 2026-12-25, sur Claude Code 2.1.358 et jq 1.8.2 :
 
 | point | constat |
 |---|---|
-| défaut corrigé | un `releves.essai` abîmé avec un zéro en tête (« 08 ») était lu en octal : erreur de calcul, barre vide à chaque passage ; il compte maintenant comme illisible, donc relevé refait et heures réécrites |
-| recette | 129 OK, 0 KO ; le nouveau cas échoue bien sur l'ancien code ; passée aussi en conteneur avec `dash` sur jq 1.6 (Debian 12) et jq 1.7 (Debian 13) |
+| défauts corrigés | la taille affichée du contexte restait celle du modèle alors que le pourcentage se rapporte à la fenêtre d'auto-compactage depuis Claude Code 2.1.336 (« 200k / 1M 50% ») ; après un recul de l'horloge, une lecture de quota datée dans le futur masquait les suivantes jusqu'à cette heure-là |
+| recette | 133 OK, 0 KO ; les trois cas de ces défauts échouent bien sur l'ancien code ; passée aussi en conteneur avec `dash` sur jq 1.6 (Debian 12) et jq 1.7 (Debian 13) |
+| essai réel | Claude Code 2.1.358 dans un bac à sable sans réseau (faux compte, fausse API) : contexte égal à `/context` et extra à `/usage`, quotas et reset partagés entre deux sessions, 24 largeurs de terminal sans ligne coupée, installation et désinstallation pendant une session |
+| Alpine (BusyBox) | installation, barre, relevés et désinstallation essayés à la main ; la recette, elle, demande les outils GNU |
 | shellcheck 0.12.0 | rien sur `barre-etat.sh` et `releves.sh` (aussi en `-s sh`) ni `archive.sh` ; `install.sh` et `uninstall.sh` : SC2016 voulus (programmes jq entre apostrophes) ; `tests.sh` : faux positifs (variables lues dans des `eval`, scripts écrits tels quels) |
-| coût d'un passage | 11 ms (47 ms pour la version du 2026-12-10, qui lançait `rtk gain` à chaque passage) |
+| coût d'un passage | 10 ms (47 ms pour la version du 2026-12-10, qui lançait `rtk gain` à chaque passage) |
 | défauts ouverts | aucun |
-| versions | une étiquette git et une release GitHub par version, à sa date (`2026.12.23`) ; le dépôt commence à cette version |
+| versions | une étiquette git et une release GitHub par version, à sa date (`2026.12.25`) ; le dépôt commence à la `2026.12.23` |
 
 À vérifier à l'œil de temps en temps : 5h, 7j et extra comparés à
-`/usage`. Ne pas modifier la copie installée : changer le dépôt, puis
-`./install.sh`.
+`/usage`, le contexte à `/context`. Ne pas modifier la copie installée :
+changer le dépôt, puis `./install.sh`.
 
 ## Historique
 
@@ -234,6 +251,7 @@ Revue totale du 2026-12-23, sur Claude Code 2.1.357 et jq 1.8.2 :
 | 2026-12-10 | segments extra (usage supplémentaire, lu par `extras.sh` sur l'endpoint d'usage, toutes les 3 minutes) et rtk (`rtk gain` à chaque passage) ajoutés directement dans la copie installée, hors du dépôt |
 | 2026-12-20 | revue totale : ces ajouts rapatriés dans le dépôt ; `releves.sh` remplace `extras.sh` et relève aussi rtk, en arrière-plan (passage de 47 à 11 ms) ; jeton filtré avant d'entrer dans la configuration de curl ; fichiers partagés écrits seulement à la place d'un fichier ordinaire ; installeur sans relevé, désinstalleur qui attend la fin d'un relevé en cours ; recette cloisonnée (`HOME`, faux `curl` et `rtk`), 128 cas |
 | 2026-12-23 | `releves.essai` avec un zéro en tête ne vide plus la barre ; recette de 129 cas, repassée sur jq 1.6 et 1.7 et sous `dash` ; publication sur GitHub, licence MIT |
+| 2026-12-25 | contexte : taille de la fenêtre d'auto-compactage, celle du pourcentage depuis Claude Code 2.1.336, au lieu de celle du modèle ; lecture de quota datée dans le futur (horloge reculée) traitée comme sans date ; recette de 133 cas |
 
 ## Choix écartés
 
@@ -246,6 +264,12 @@ Notés pour ne pas être rediscutés à chaque revue.
 - Taux de lecture du cache, TTL, `fast off` permanent : bruit, ou un
   pourcentage de plus qui se confondrait avec ceux qui mesurent une
   consommation.
+- Contexte rapporté à la fenêtre entière du modèle (`200k / 1M 20%`) : la
+  barre resterait verte juste avant un auto-compactage, et contredirait
+  `/context`.
+- Taille de la fenêtre d'auto-compactage lue dans les réglages : elle dépend
+  aussi d'une variable, d'une option de lancement et d'un réglage par défaut
+  choisi par Anthropic ; le pourcentage reçu la donne sans rien relire.
 - Largeur exacte des caractères larges (CJK, emoji), déduction du
   `padding` : table Unicode ou lecture des réglages pour un cas absent ;
   limites écrites plus haut.

@@ -64,6 +64,13 @@ t "barre : bilan de RTK sans heure de relevé (lanceur d une version précédent
 t "barre : JSON invalide → code non nul" '! ./barre-etat.jq <<<"pas du json" >/dev/null 2>&1'
 t "barre : 999 600 tokens → 1M, pas 1000k" '[ "$(barre <<<"{\"context_window\":{\"used_percentage\":100,\"context_window_size\":1000000,\"total_input_tokens\":999600}}")" = "██████████ 1M / 1M 100%" ]'
 t "barre : 999,6 tokens → 1k, pas 1000" '[ "$(barre <<<"{\"context_window\":{\"used_percentage\":0,\"context_window_size\":200000,\"total_input_tokens\":999.6}}")" = "░░░░░░░░░░ 1k / 200k 0%" ]'
+# Depuis Claude Code 2.1.336, used_percentage se rapporte à la fenêtre
+# d'auto-compactage, absente de l'entrée. Avant : « 200k / 1M 50% ». Couples
+# relevés sur Claude Code 2.1.358 (fenêtres de 400k, 500k, relevée, 1M).
+ctx(){ barre <<<"{\"context_window\":{\"used_percentage\":$1,\"context_window_size\":1000000,\"total_input_tokens\":$2}}"; }
+t "barre : pourcentage d une fenêtre d auto-compactage plus petite que celle du modèle → sa taille, comme /context" '[ "$(ctx 50 200010)" = "█████░░░░░ 200k / 400k 50%" ] && [ "$(ctx 90 361010)" = "█████████░ 361k / 400k 90%" ] && [ "$(ctx 5 20010)" = "█░░░░░░░░░ 20k / 400k 5%" ] && [ "$(ctx 40 200000)" = "████░░░░░░ 200k / 500k 40%" ] && [ "$(ctx 46 200010)" = "█████░░░░░ 200k / 435k 46%" ]'
+t "barre : auto-compactage à la taille du modèle → celle-ci, contexte vide ou plein compris" '[ "$(ctx 20 200010)" = "██░░░░░░░░ 200k / 1M 20%" ] && [ "$(ctx 0 1000)" = "░░░░░░░░░░ 1k / 1M 0%" ] && [ "$(ctx 100 1020000)" = "██████████ 1M / 1M 100%" ]'
+t "barre : 100 % d une fenêtre d auto-compactage (plafonné, taille inconnue) → tokens sans taille" '[ "$(ctx 100 420000)" = "██████████ 420k 100%" ]'
 t "barre : projet suivi de plusieurs /" '[ "$(barre <<<"{\"workspace\":{\"project_dir\":\"/x/projet//\"}}")" = projet ]'
 t "barre : champ d un type inattendu → seul son segment disparaît" '[ "$(barre <<<"{\"workspace\":\"x\",\"model\":\"Opus\",\"effort\":{\"level\":\"high\"},\"rate_limits\":[1],\"fast_mode\":true}")" = "high | fast" ]'
 t "barre : niveau d effort seul, sans le mot effort" '(for n in low medium high xhigh max; do [ "$(barre <<<"{\"model\":{\"display_name\":\"Opus 5.5\"},\"effort\":{\"level\":\"$n\"}}")" = "Opus 5.5 | $n" ] || exit 1; done)'
@@ -230,6 +237,8 @@ t "M fichier d une version précédente, processus démarré depuis : sa lecture
 jq -n --argjson r7 $r7 --argjson ms $ms '{seven_day:{used_percentage:3,resets_at:$r7,vu:($ms - 3600000)}}' >"$Q"
 t "M processus démarré avant la dernière lecture partagée, jamais relevé : sa lecture (d avant un reset) ne passe pas devant" '[ "$(pc <<<"$(q 10 $r5 68 $r7 7200000)")" = "10% 3% " ]'
 t "M processus démarré après la dernière lecture partagée : sa première lecture l emporte" '[ "$(pc <<<"$(q 10 $r5 4 $r7 60000)")" = "10% 4% " ] && [ "$(lu)" = "[10,$r5,4]" ]'
+jq -n --argjson r7 $r7 --argjson ms $ms '{seven_day:{used_percentage:68,resets_at:$r7,vu:($ms + 3600000)}}' >"$Q"
+t "M lecture partagée datée dans le futur (horloge reculée depuis) : sans date, une lecture datée l emporte" '[ "$(pc <<<"$(q 10 $r5 3 $r7 60000)")" = "10% 3% " ] && [ "$(lu)" = "[10,$r5,3]" ]'
 jq -n --argjson r5 $((r5 + 18000)) --argjson ms $ms '{five_hour:{used_percentage:5,resets_at:$r5,vu:($ms - 7200000)}}' >"$Q"
 t "M fenêtre plus tardive de plus d une heure : l emporte sur la lecture d une fenêtre plus ancienne, même datée après" '[ "$(pc <<<"$(q 40 $r5 20 $r7 3600000)")" = "5% 20% " ]'
 jq -n --argjson r5 $r5 --argjson ms $ms '{five_hour:{used_percentage:40,resets_at:$r5,vu:($ms - 60000)}}' >"$Q"
@@ -316,9 +325,9 @@ cp "$D/rtk.json" "$SB/r.json"; echo 1 >"$SB/rtk.code"; echo "0 0" >"$E"; "$R"; c
 mkdir -p "$SB/min"; for x in mkdir find rmdir date mv rm timeout cat; do ln -sf "$(type -P "$x")" "$SB/min/$x"; done; ln -sf "$SB/bin/curl" "$SB/min/curl"
 mv "$SB/bin/rtk" "$SB/rtk.de-cote"; echo "0 0" >"$E"; env PATH="$SB/min" "$R"; c2=$?; mv "$SB/rtk.de-cote" "$SB/bin/rtk"
 t "X rtk en échec : rtk.json gardé ; rtk introuvable (chemin inscrit disparu, absent du PATH) : rtk.json retiré" '[ $c = 0 ] && [ $c1 = 0 ] && [ $c2 = 0 ] && [ ! -e "$D/rtk.json" ] && [ -s "$D/extras.json" ]'
-a=$(appels); mkdir "$D/releves.verrou"; echo "0 0" >"$E"; "$R"; c1=$(appels); [ -d "$D/releves.verrou" ]; c2=$?
-touch -d "2 minutes ago" "$D/releves.verrou"; "$R"
-t "X verrou récent (autre relevé en cours) : rien relevé ; verrou de plus d une minute : repris puis retiré" '[ "$c1" = "$a" ] && [ $c2 = 0 ] && [ "$(appels)" = $((a + 1)) ] && [ ! -e "$D/releves.verrou" ]'
+a=$(appels); mkdir "$D/releves.verrou"; touch -d "50 seconds ago" "$D/releves.verrou"; echo "0 0" >"$E"; "$R"; c1=$(appels); [ -d "$D/releves.verrou" ]; c2=$?
+touch -d "70 seconds ago" "$D/releves.verrou"; "$R"
+t "X verrou de moins d une minute (autre relevé en cours) : rien relevé ; de plus d une minute : repris puis retiré" '[ "$c1" = "$a" ] && [ $c2 = 0 ] && [ "$(appels)" = $((a + 1)) ] && [ ! -e "$D/releves.verrou" ]'
 rm -f "$E"; mkdir "$E"; a=$(appels); b=$(appels curl); "$R"; lance <<<"{}" >/dev/null; attendre_releves
 t "X releves.essai qui n est pas un fichier : rien relevé, rien rangé dedans, lanceur sans relevé" '[ "$(appels)" = "$a" ] && [ "$(appels curl)" = "$b" ] && [ -z "$(ls -A "$E")" ]'
 rmdir "$E"; rg 84000 >"$D/rtk.json"; ext "$eu" >"$D/extras.json"; n=$(date +%s); echo "$n $n" >"$E"; a=$(appels)
@@ -347,7 +356,7 @@ t "X réinstallation sur la version du 2026-12-10 : extras.sh, extras.essai et e
 attendre_releves; mkdir "$D/releves.verrou"; (sleep 1; echo "{}" >"$D/extras.json"; rmdir "$D/releves.verrou") &
 t0=$(date +%s%N); run ./uninstall.sh >/dev/null 2>&1; t1=$(date +%s%N); wait $!
 t "X désinstallation pendant un relevé : attend sa fin (1 s), puis supprime tout, ce qu il a écrit compris" '[ ! -e "$D" ] && [ $(((t1 - t0) / 1000000)) -ge 900 ]'
-run ./install.sh >/dev/null 2>&1; attendre_releves; mkdir -p "$D/releves.verrou" "$D/extras.verrou"; touch -d "2 minutes ago" "$D/releves.verrou"
+run ./install.sh >/dev/null 2>&1; attendre_releves; mkdir -p "$D/releves.verrou" "$D/extras.verrou"; touch -d "70 seconds ago" "$D/releves.verrou"
 touch "$D/rtk.json" "$D/rtk.json.12" "$D/extras.json.34" "$E" "$E.56" "$D/extras.sh"; t0=$(date +%s); run ./uninstall.sh >/dev/null 2>&1; t1=$(date +%s)
 t "X désinstallé : relevés, heures, verrous (abandonnés : sans attente) et restes d écriture supprimés avec le dossier" '[ ! -e "$D" ] && [ $((t1 - t0)) -le 2 ]'
 rm -f "$SB/conf/.credentials.json" "$SB/rtk.sortie" "$SB/curl.reponse"

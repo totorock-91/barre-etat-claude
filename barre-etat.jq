@@ -26,6 +26,20 @@ def teinte($p): en($p | couleur);
 def barre: . as $p | (. / 10 | ceil) as $f
   | (([range($f)] | map("█") | join("")) | teinte($p))
     + "\u001b[90m" + ([range(10 - $f)] | map("░") | join("")) + "\u001b[0m";
+# Fenêtre de contexte affichée : celle dont $p est le pourcentage. Depuis
+# Claude Code 2.1.336, used_percentage se rapporte, comme /context, à la
+# fenêtre d'auto-compactage (400k par défaut sur les modèles à 1M). L'entrée
+# n'en donne pas la taille, et context_window_size reste celle du modèle :
+# affichées ensemble, elles se contredisaient (« 200k / 1M 50% »). Si $p est
+# bien ce que font $u tokens sur $s, c'est $s ; sinon la plus ronde des
+# tailles qui donnent $p. À 100 %, pourcentage plafonné, rien ne la donne.
+def fenetre($u; $p; $s):
+  if $s == null or $u == null or $p - ([$u * 100 / $s, 100] | min) < 0.51 then $s
+  elif $p < 100 then
+    first((100000, 50000, 10000, 5000, 1000) as $pas
+      | (($u * 100 / ($p + 0.5) / $pas | floor) + 1) * $pas
+      | select(. * ($p - 0.5) <= $u * 100)) // null
+  else null end;
 # Fenêtre de quota. Passé l'heure de remise à zéro, le pourcentage reçu est
 # celui de la fenêtre close : la barre repart de 0 jusqu'à la réponse
 # suivante de l'API (Claude Code relance la barre à cette heure-là).
@@ -45,7 +59,9 @@ def limite($nom; $format; $maintenant):
 #     Claude Code, passé par barre-etat.sh) : une réponse venait d'arriver ;
 #   - pour un processus pas encore relevé, son démarrage (maintenant moins
 #     cost.total_duration_ms), borne basse : la lecture est d'après ;
-#   - 0 si l'âge est inconnu (pas de pid, fichier d'une version précédente).
+#   - 0 si l'âge est inconnu (pas de pid, fichier d'une version précédente,
+#     heure à venir : horloge reculée depuis, la lecture passerait devant
+#     toutes les suivantes).
 # Une fenêtre qui finit plus tard (de plus d'une heure) l'emporte d'abord :
 # elle est forcément plus récente. À vu égal, la plus haute, puis l'heure
 # de remise à zéro la plus tardive : toutes les sessions retiennent la même
@@ -54,7 +70,8 @@ def limite($nom; $format; $maintenant):
 def lecture($maintenant):
   select(type == "object" and (.used_percentage | type) == "number"
          and (.resets_at | type) == "number" and .resets_at > $maintenant)
-  | {used_percentage, resets_at, vu: (.vu | if type == "number" then . else 0 end)};
+  | {used_percentage, resets_at,
+     vu: (.vu | if type == "number" and . <= ($maintenant + 60) * 1000 then . else 0 end)};
 def recente($a; $b):
   if $a == null then $b elif $b == null then $a
   elif $a.resets_at > $b.resets_at + 3600 then $a
@@ -177,16 +194,17 @@ now as $maintenant
     (if .fast_mode == true then "fast" | en("36") else empty end)?,
     (.context_window | objects | . as $w | .used_percentage
       | if type != "number" then empty else pct as $p
-        | ($w.context_window_size | if type == "number" then . else null end) as $s
+        | ($w.context_window_size | if type == "number" and . > 0 then . else null end) as $s
         # Tokens utilisés : total_input_tokens (fourni par Claude Code 2.1.288),
         # sinon somme de current_usage, sinon déduits du pourcentage.
         | (($w.total_input_tokens | numbers)
             // ($w.current_usage | objects
                  | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0))
             // (if $s != null then $s * $p / 100 else null end)) as $u
+        | fenetre($u; $p; $s) as $f
         | ($p | barre)
           + (if $u != null then " \($u | tk)" else "" end)
-          + (if $s != null then " / \($s | tk)" else "" end)
+          + (if $f != null then " / \($f | tk)" else "" end)
           + " " + ("\($p)%" | teinte($p))
       end)?,
     (.prompt_cache | cache($maintenant))?,

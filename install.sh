@@ -108,18 +108,17 @@ fi
 commande=$("$jq" -rn --arg p "$lanceur" '$p | if test("^[A-Za-z0-9_./+-]+$") then . else @sh end')
 
 # --- Copie du script et du lanceur ----------------------------------------
+# Les trois fichiers sont préparés et essayés dans un dossier à part, puis
+# posés ensemble : un essai raté laisse la version installée entière, au lieu
+# d'un mélange des deux. Ce dossier est dans $dest : même système de
+# fichiers, donc des mv atomiques.
 mkdir -p -- "$dest"
-tmp=$(mktemp "$dest/.barre-etat.jq.XXXXXX")
-trap 'rm -f -- "$tmp"' EXIT
-{ printf '#!%s -rf\n' "$jq"; tail -n +2 -- "$source_jq"; } >"$tmp"
-chmod 755 -- "$tmp"
-# Essais lancés depuis / : un interpréteur ou un chemin qui dépend du dossier
-# courant échoue ici, et non plus tard dans Claude Code (barre vide).
-(cd / && "$tmp" <<<'{}') >/dev/null || erreur "la copie du script ne s'exécute pas (voir le message de jq ci-dessus)."
-mv -f -- "$tmp" "$script"   # remplacement atomique : Claude Code ne lit jamais un fichier à moitié écrit
+tmp=$(mktemp -d "$dest/.installation.XXXXXX")
+# rmdir : première installation ratée, dossier vide retiré aussi.
+trap 'rm -rf -- "$tmp"; rmdir -- "$dest" 2>/dev/null || true' EXIT
+{ printf '#!%s -rf\n' "$jq"; tail -n +2 -- "$source_jq"; } >"$tmp/barre-etat.jq"
 # releves.sh : lignes « jq=jq » et « rtk=rtk » remplacées par les chemins
 # absolus, cités pour sh. Pas d'essai : il interrogerait le réseau.
-tmp=$(mktemp "$dest/.releves.sh.XXXXXX")
 cite() { "$jq" -rn --arg p "$1" '$p | @sh'; }
 jq_cite=$(cite "$jq"); rtk_cite=$(cite "$rtk"); remplaces=0
 while IFS= read -r ligne || [ -n "$ligne" ]; do
@@ -128,27 +127,30 @@ while IFS= read -r ligne || [ -n "$ligne" ]; do
 		rtk=rtk) ligne="rtk=$rtk_cite"; remplaces=$((remplaces + 1)) ;;
 	esac
 	printf '%s\n' "$ligne"
-done <"$source_releves" >"$tmp"
-[ $remplaces = 2 ] || erreur "releves.sh sans ses lignes jq=jq et rtk=rtk : rien n'a été modifié dans les réglages."
-chmod 755 -- "$tmp"
-sh -n "$tmp" || erreur "la copie de releves.sh n'est pas un script sh valide."
-mv -f -- "$tmp" "$releves"
-# Lanceur posé après les scripts qu'il appelle. Essayé sur {} : sans
-# quotas, il n'écrit pas quotas.json. Le temps de l'essai, releves.essai
-# dit « tout vient d'être relevé » : l'installeur ne lance ni rtk ni de
-# requête. Remis ensuite tel qu'il était (absent : le premier passage dans
-# Claude Code relève tout de suite).
-essai=$dest/releves.essai
-essai_avant=
-[ ! -f "$essai" ] || essai_avant=$(cat -- "$essai")
+done <"$source_releves" >"$tmp/releves.sh"
+[ $remplaces = 2 ] || erreur "releves.sh sans ses lignes jq=jq et rtk=rtk : rien n'a été modifié."
+cp -- "$source_sh" "$tmp/barre-etat.sh"
+chmod 755 -- "$tmp/barre-etat.jq" "$tmp/releves.sh" "$tmp/barre-etat.sh"
+# Essais lancés depuis / : un interpréteur ou un chemin qui dépend du dossier
+# courant échoue ici, et non plus tard dans Claude Code (barre vide).
+(cd / && "$tmp/barre-etat.jq" <<<'{}') >/dev/null \
+	|| erreur "la copie du script ne s'exécute pas (voir le message de jq ci-dessus) : rien n'a été modifié."
+sh -n "$tmp/releves.sh" || erreur "la copie de releves.sh n'est pas un script sh valide : rien n'a été modifié."
+# Lanceur essayé sur {} : sans quotas, il n'écrit pas quotas.json. Ce
+# releves.essai, propre au dossier d'essai, dit « tout vient d'être relevé » :
+# l'installeur ne lance ni rtk ni de requête. Celui de la barre installée
+# n'est pas touché (absent : le premier passage dans Claude Code relève tout
+# de suite).
 maintenant=$(date +%s)
-printf '%s %s\n' "$maintenant" "$maintenant" >"$essai"
-tmp=$(mktemp "$dest/.barre-etat.sh.XXXXXX")
-cp -- "$source_sh" "$tmp"
-chmod 755 -- "$tmp"
-(cd / && "$tmp" <<<'{}') >/dev/null || erreur "le lanceur ne s'exécute pas (voir le message ci-dessus)."
-if [ -n "$essai_avant" ]; then printf '%s\n' "$essai_avant" >"$essai"; else rm -f -- "$essai"; fi
-mv -f -- "$tmp" "$lanceur"
+printf '%s %s\n' "$maintenant" "$maintenant" >"$tmp/releves.essai"
+(cd / && "$tmp/barre-etat.sh" <<<'{}') >/dev/null \
+	|| erreur "le lanceur ne s'exécute pas (voir le message ci-dessus) : rien n'a été modifié."
+# Remplacements atomiques : Claude Code ne lit jamais un fichier à moitié
+# écrit. Lanceur posé après les scripts qu'il appelle.
+mv -f -- "$tmp/barre-etat.jq" "$script"
+mv -f -- "$tmp/releves.sh" "$releves"
+mv -f -- "$tmp/barre-etat.sh" "$lanceur"
+rm -rf -- "$tmp"
 trap - EXIT
 # Restes des versions précédentes, plus lus : bilan de RTK gardé par le
 # lanceur jusqu'au 2026-11-10 ; extras.sh et son heure d'essai (relevé de

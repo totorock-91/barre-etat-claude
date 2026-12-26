@@ -377,6 +377,17 @@ t "N bilan-rtk.txt en dossier : installation complète, code 0, dossier laissé"
 mkdir -p "$D/quotas.json/x"; touch "$D/quotas.json.7"; run ./uninstall.sh >"$SB/out" 2>&1; c=$?
 t "N quotas.json en dossier : désinstallation complète, code 0, seuls les dossiers restent, message de fin" '[ $c = 0 ] && cmp -s "$SB/n.json" "$S" && [ "$(ls -A "$D" | tr "\n" " ")" = "bilan-rtk.txt quotas.json " ] && grep -q "laissé en place" "$SB/out"'
 rm -rf "$D"
+# P : un des trois fichiers ne passe pas son essai. Avant : barre-etat.jq et
+# releves.sh déjà remplacés, l'ancien lanceur gardé, releves.essai perdu.
+mkdir -p "$SB/p"; cp barre-etat.jq barre-etat.sh releves.sh install.sh "$SB/p/"
+echo '# version suivante' | tee -a "$SB/p/barre-etat.jq" >>"$SB/p/releves.sh"; printf '#!/bin/sh\nexit 3\n' >"$SB/p/barre-etat.sh"
+rm -f "$S"; cp "$SB/orig.json" "$S"; b=$(nbak); run "$SB/p/install.sh" >/dev/null 2>&1; c=$?
+t "P lanceur en échec, première installation : code 1, rien laissé, réglages intacts" '[ $c = 1 ] && [ ! -e "$D" ] && cmp -s "$SB/orig.json" "$S" && [ "$(nbak)" = "$b" ]'
+run ./install.sh >/dev/null 2>&1; echo "123 456" >"$D/releves.essai"; rm -rf "$SB/avant"; cp -a "$D" "$SB/avant"
+run "$SB/p/install.sh" >/dev/null 2>&1; c1=$?
+cp barre-etat.sh "$SB/p/"; echo 'fi' >>"$SB/p/releves.sh"; run "$SB/p/install.sh" >/dev/null 2>&1; c2=$?
+t "P lanceur ou releves.sh en échec sur une version installée : code 1, elle reste entière, releves.essai compris" '[ $c1$c2 = 11 ] && diff -r "$SB/avant" "$D" >/dev/null'
+run ./uninstall.sh >/dev/null 2>&1
 # O : CDPATH exporté (cd allait d'abord dans le dossier du même nom trouvé
 # par CDPATH, ici un leurre, et doublait le chemin : installation refusée) ;
 # jq trouvé par une entrée relative du PATH (ligne #! relative : installation

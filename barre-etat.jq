@@ -40,12 +40,17 @@ def fenetre($u; $p; $s):
       | (($u * 100 / ($p + 0.5) / $pas | floor) + 1) * $pas
       | select(. * ($p - 0.5) <= $u * 100)) // null
   else null end;
+# Heure de remise à zéro crédible : à 8 jours au plus (la plus longue fenêtre
+# en fait 7). Au-delà (format changé, des millisecondes par exemple), elle
+# n'est ni affichée ni partagée : la fenêtre qui finit le plus tard
+# l'emporte, elle resterait dans quotas.json devant toutes les suivantes.
+def credible($maintenant): type == "number" and . <= $maintenant + 691200;
 # Fenêtre de quota. Passé l'heure de remise à zéro, le pourcentage reçu est
 # celui de la fenêtre close : la barre repart de 0 jusqu'à la réponse
 # suivante de l'API (Claude Code relance la barre à cette heure-là).
 def limite($nom; $format; $maintenant):
   select(type == "object" and (.used_percentage | type) == "number")
-  | (.resets_at | if type == "number" then floor else null end) as $r
+  | (.resets_at | if credible($maintenant) then floor else null end) as $r
   | (if $r != null and $r <= $maintenant then 0 else .used_percentage | pct end) as $p
   | "\($nom) \($p | barre) \("\($p)%" | teinte($p))"
     + (if $r != null and $r > $maintenant then " → \($r | strflocaltime($format))" else "" end);
@@ -66,10 +71,10 @@ def limite($nom; $format; $maintenant):
 # elle est forcément plus récente. À vu égal, la plus haute, puis l'heure
 # de remise à zéro la plus tardive : toutes les sessions retiennent la même
 # lecture, au lieu de réécrire chacune la sienne à chaque passage. Seules
-# les lectures complètes et en cours comptent.
+# les lectures complètes, en cours et d'heure crédible comptent.
 def lecture($maintenant):
   select(type == "object" and (.used_percentage | type) == "number"
-         and (.resets_at | type) == "number" and .resets_at > $maintenant)
+         and (.resets_at | credible($maintenant)) and .resets_at > $maintenant)
   | {used_percentage, resets_at,
      vu: (.vu | if type == "number" and . <= ($maintenant + 60) * 1000 then . else 0 end)};
 def recente($a; $b):

@@ -135,7 +135,8 @@ changé depuis le passage précédent vient d'arriver ; une lecture jamais vue
 changer compte pour l'heure de démarrage de sa session. Une fenêtre qui se
 termine plus tard remplace une fenêtre close. Le fichier n'est réécrit que
 lorsqu'une lecture change, qu'une session apparaît ou qu'une fenêtre se
-ferme.
+ferme. Une heure de remise à zéro à plus de 8 jours est tenue pour
+aberrante : ni affichée ni partagée.
 
 Limites : l'usage fait ailleurs (claude.ai, une autre machine), reset
 compris, n'apparaît qu'à la réponse suivante d'une des sessions ; juste
@@ -205,11 +206,12 @@ arrière-plan toutes les 30 s.
 | `README.md` | ce fichier : documentation, état, historique et choix du projet (seul `.md` du dépôt) | oui |
 | `LICENSE` | licence MIT | oui |
 | `docs/` | captures d'écran de ce fichier | non |
-| `tests.sh` | recette, 133 cas : barre sur des entrées types, installeur, désinstalleur, lanceur et relevés dans un bac à sable (`HOME`, `CLAUDE_CONFIG_DIR`, `XDG_DATA_HOME` temporaires, faux `rtk` et faux `curl`) ; ni la vraie configuration ni le vrai jeton ne sont touchés, aucune requête réseau | non |
+| `tests.sh` | recette, 137 cas : barre sur des entrées types, installeur, désinstalleur, lanceur et relevés dans un bac à sable (`HOME`, `CLAUDE_CONFIG_DIR`, `XDG_DATA_HOME` temporaires, faux `rtk` et faux `curl`) ; ni la vraie configuration ni le vrai jeton ne sont touchés, aucune requête réseau | non |
 | `archive.sh [dossier]` | archive distribuable `barre-etat-claude-AAAA.MM.JJ.tar.gz` et sa somme `.sha256`, dans `dist/` (ignoré par git) ou le dossier donné ; refus si un fichier archivé diffère du dernier commit ou si la recette échoue ; jamais d'écrasement (suffixe `-HHMM` pour une deuxième archive du jour) | non |
+| `.github/workflows/recette.yml` | CI GitHub, à chaque PR et envoi sur `main` : recette sur jq 1.6, 1.7.1 et 1.8.2 (Ubuntu, `sh` = `dash`), shellcheck 0.12.0 ; actions et binaires figés par leur empreinte | non |
 
 ```sh
-./tests.sh                                   # « 133 OK, 0 KO », code 0 (locale UTF-8, gawk et outils GNU requis)
+./tests.sh                                   # « 137 OK, 0 KO », code 0 (locale UTF-8, gawk et outils GNU requis)
 PATH=/dossier/avec/un/autre/jq:$PATH ./tests.sh   # recette sur une autre version de jq
 ./archive.sh                                 # l'archive du jour, dans dist/
 git bundle create barre-etat-claude-depot.bundle --all   # dépôt complet, historique compris
@@ -217,18 +219,18 @@ git bundle create barre-etat-claude-depot.bundle --all   # dépôt complet, hist
 
 ## État du projet
 
-Revue totale du 2026-12-25, sur Claude Code 2.1.358 et jq 1.8.2 :
+Revue totale du 2026-12-26, sur Claude Code 2.1.358 et jq 1.8.2 :
 
 | point | constat |
 |---|---|
-| défauts corrigés | la taille affichée du contexte restait celle du modèle alors que le pourcentage se rapporte à la fenêtre d'auto-compactage depuis Claude Code 2.1.336 (« 200k / 1M 50% ») ; après un recul de l'horloge, une lecture de quota datée dans le futur masquait les suivantes jusqu'à cette heure-là |
-| recette | 133 OK, 0 KO ; les trois cas de ces défauts échouent bien sur l'ancien code ; passée aussi en conteneur avec `dash` sur jq 1.6 (Debian 12) et jq 1.7 (Debian 13) |
-| essai réel | Claude Code 2.1.358 dans un bac à sable sans réseau (faux compte, fausse API) : contexte égal à `/context` et extra à `/usage`, quotas et reset partagés entre deux sessions, 24 largeurs de terminal sans ligne coupée, installation et désinstallation pendant une session |
-| Alpine (BusyBox) | installation, barre, relevés et désinstallation essayés à la main ; la recette, elle, demande les outils GNU |
-| shellcheck 0.12.0 | rien sur `barre-etat.sh` et `releves.sh` (aussi en `-s sh`) ni `archive.sh` ; `install.sh` et `uninstall.sh` : SC2016 voulus (programmes jq entre apostrophes) ; `tests.sh` : faux positifs (variables lues dans des `eval`, scripts écrits tels quels) |
+| défauts corrigés | une heure de remise à zéro aberrante (des millisecondes, par exemple), reçue une seule fois, figeait son quota dans toutes les sessions jusqu'à la suppression de `quotas.json` ; une installation dont le dernier essai échouait laissait un mélange de deux versions ; lancée en root, la recette comptait 2 KO à tort |
+| recette | 137 OK, 0 KO sur jq 1.6, 1.7.1 et 1.8.2, et en conteneur, en root, avec `dash` et jq 1.7 (Debian 13) ; les quatre cas des deux premiers défauts échouent bien sur l'ancien code |
+| essai réel | Claude Code 2.1.358 dans un bac à sable sans réseau (faux compte, fausse API) : contexte égal à `/context`, 5h, 7j et extra à `/usage` ; quotas, reset et heure aberrante suivis dans deux sessions ; 3 largeurs de terminal ; installation, puis désinstallation pendant les sessions |
+| Alpine (BusyBox) | installation, barre et désinstallation essayées à la main ; la recette, elle, demande les outils GNU |
+| shellcheck 0.12.0 | rien à signaler ; faux positifs et avis voulus annotés dans les scripts |
 | coût d'un passage | 10 ms (47 ms pour la version du 2026-12-10, qui lançait `rtk gain` à chaque passage) |
 | défauts ouverts | aucun |
-| versions | une étiquette git et une release GitHub par version, à sa date (`2026.12.25`) ; le dépôt commence à la `2026.12.23` |
+| versions | une étiquette git et une release GitHub par version, à sa date (`2026.12.26`) ; le dépôt commence à la `2026.12.23` |
 
 À vérifier à l'œil de temps en temps : 5h, 7j et extra comparés à
 `/usage`, le contexte à `/context`. Ne pas modifier la copie installée :
@@ -252,6 +254,7 @@ changer le dépôt, puis `./install.sh`.
 | 2026-12-20 | revue totale : ces ajouts rapatriés dans le dépôt ; `releves.sh` remplace `extras.sh` et relève aussi rtk, en arrière-plan (passage de 47 à 11 ms) ; jeton filtré avant d'entrer dans la configuration de curl ; fichiers partagés écrits seulement à la place d'un fichier ordinaire ; installeur sans relevé, désinstalleur qui attend la fin d'un relevé en cours ; recette cloisonnée (`HOME`, faux `curl` et `rtk`), 128 cas |
 | 2026-12-23 | `releves.essai` avec un zéro en tête ne vide plus la barre ; recette de 129 cas, repassée sur jq 1.6 et 1.7 et sous `dash` ; publication sur GitHub, licence MIT |
 | 2026-12-25 | contexte : taille de la fenêtre d'auto-compactage, celle du pourcentage depuis Claude Code 2.1.336, au lieu de celle du modèle ; lecture de quota datée dans le futur (horloge reculée) traitée comme sans date ; recette de 133 cas |
+| 2026-12-26 | quotas : heure de remise à zéro à plus de 8 jours ni affichée ni partagée ; installeur : les trois fichiers essayés avant d'en poser un seul ; recette de 137 cas, valable aussi en root ; CI GitHub (recette sur trois versions de jq, shellcheck) |
 
 ## Choix écartés
 

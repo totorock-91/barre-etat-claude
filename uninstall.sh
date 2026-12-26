@@ -7,6 +7,7 @@
 # Le reste de settings.json n'est pas touché ; les sauvegardes
 # settings.json.bak-barre-etat-* laissées par install.sh sont conservées.
 
+# shellcheck disable=SC2016 # programmes jq entre apostrophes
 set -euo pipefail
 
 case ${1-} in

@@ -243,6 +243,13 @@ jq -n --argjson r5 $((r5 + 18000)) --argjson ms $ms '{five_hour:{used_percentage
 t "M fenêtre plus tardive de plus d une heure : l emporte sur la lecture d une fenêtre plus ancienne, même datée après" '[ "$(pc <<<"$(q 40 $r5 20 $r7 3600000)")" = "5% 20% " ]'
 jq -n --argjson r5 $r5 --argjson ms $ms '{five_hour:{used_percentage:40,resets_at:$r5,vu:($ms - 60000)}}' >"$Q"
 t "M fenêtre plus tardive côté session, datée avant le partage : l emporte aussi" '[ "$(pc <<<"$(q 5 $((r5 + 18000)) 20 $r7 7200000)")" = "5% 20% " ]'
+# Heure de remise à zéro aberrante (en millisecondes, donc dans des milliers
+# d'années). Avant : enregistrée, elle l'emportait sur toutes les lectures
+# suivantes, dans toutes les sessions, jusqu'à la suppression de quotas.json.
+rm -f "$Q"
+t "M remise à zéro aberrante reçue : pourcentage affiché sans heure, rien enregistré, lecture suivante normale" '[ "$(lance <<<"{\"rate_limits\":{\"five_hour\":{\"used_percentage\":90,\"resets_at\":${r5}000}}}")" = "5h █████████░ 90%" ] && [ ! -e "$Q" ] && [ "$(pc <<<"$(q 12 $r5 20 $r7 60000)")" = "12% 20% " ] && [ "$(lu)" = "[12,$r5,20]" ]'
+jq -n --argjson r5 "${r5}000" --argjson r7 $r7 '{five_hour:{used_percentage:90,resets_at:$r5,vu:0},seven_day:{used_percentage:30,resets_at:$r7},processus:[{pid:"1",five_hour:{used_percentage:90,resets_at:$r5,vu:0}}]}' >"$Q"
+t "M remise à zéro aberrante déjà enregistrée : ignorée et retirée du fichier, relevés compris" '[ "$(pc <<<"$(q 12 $r5 20 $r7 60000)")" = "12% 20% " ] && [ "$(lu)" = "[12,$r5,20]" ] && [ "$(jq -c "[.processus[].pid] | index(\"1\")" "$Q")" = null ]'
 # Shell pour parent (sh qui ne cède pas sa place au lanceur) : PPID neuf à
 # chaque passage. Avant la garde : un relevé de plus et une réécriture à
 # chaque passage.

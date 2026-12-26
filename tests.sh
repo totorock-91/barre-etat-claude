@@ -12,9 +12,14 @@
 # COLUMNS (largeur du terminal, qui fait replier la barre) et CDPATH sont
 # retirées de l'environnement : seuls les cas qui les essaient les donnent.
 # Usage : ./tests.sh   (code 0 si tout passe)
+
+# Faux positifs : cas entre apostrophes, évalués par t (SC2016, SC2034),
+# fonctions appelées par ces cas (SC2119, SC2120, SC2317, SC2329), noms de
+# sauvegardes sans caractère spécial (SC2012), script écrit tel quel (SC2028).
+# shellcheck disable=SC2012,SC2016,SC2028,SC2034,SC2119,SC2120,SC2317,SC2329
 set -u
 unset COLUMNS CDPATH
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")" || exit 1
 SB=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; attendre_releves; rm -rf -- "$SB"' EXIT; mkdir -p "$SB/conf"
 export HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/conf" XDG_DATA_HOME="$SB/data"
 run(){ env HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/conf" XDG_DATA_HOME="$SB/data" "$@"; }
@@ -270,7 +275,7 @@ t "M barre sur plusieurs lignes : rendue entière, rien enregistré" 'i=$(ino); 
 # Code du lanceur lui-même (celui de pc serait celui de tr). Root (conteneur)
 # écrit quand même dans un dossier en lecture seule : ce pouvoir lui est
 # retiré le temps du cas.
-sans_root=(); [ "$(id -u)" != 0 ] || sans_root=(setpriv --bounding-set=-dac_override,-dac_read_search --inh-caps=-dac_override,-dac_read_search)
+sans_root=(); [ "$(id -u)" != 0 ] || sans_root=(setpriv "--bounding-set=-dac_override,-dac_read_search" "--inh-caps=-dac_override,-dac_read_search")
 chmod 555 "$SB/data/barre-etat-claude"; brut=$("${sans_root[@]}" "$L" <<<"$(q 99 $r5 20 $r7)"); c=$?; chmod 755 "$SB/data/barre-etat-claude"
 t "M dossier en lecture seule : barre intacte, code 0, pas de reste" '[ "$(pcs <<<"$brut")" = "99% 20% " ] && [ $c = 0 ] && [ "$(lu)" = "[40,$r5,20]" ] && [ -z "$(ls -A "$SB/data/barre-etat-claude" | grep -v -x -e barre-etat.jq -e barre-etat.sh -e releves.sh -e releves.essai -e quotas.json -e statusline-precedente.json)" ]'
 # quotas.json qui n'est pas un fichier ordinaire : jq échouait sur un

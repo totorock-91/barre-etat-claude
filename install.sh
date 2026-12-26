@@ -9,6 +9,7 @@
 #   - garde la statusLine précédente pour que uninstall.sh la rétablisse.
 # Relançable : une réinstallation met à jour la copie et le réglage.
 
+# shellcheck disable=SC2016 # programmes jq entre apostrophes
 set -euo pipefail
 # CDPATH exporté : cd irait d'abord dans un dossier du même nom trouvé par
 # CDPATH (une autre copie du projet) et ajouterait son chemin à celui de pwd.
